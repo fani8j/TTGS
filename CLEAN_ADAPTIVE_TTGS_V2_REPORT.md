@@ -253,7 +253,3 @@ test_whole_task_eval.py: 3 OK
 test_ttgs_graph_aug.py: 3 OK
 AST parse: ast-parse-ok
 ```
-
-## Recommendation
-
-Use the frozen adaptive-horizon variants for reporting and further validation. Do not include graph augmentation in the final method yet. Do not enable reliability fallback yet; keep it logging-only until thresholds are selected from per-episode seed-0 distributions.
