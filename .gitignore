@@ -11,5 +11,6 @@ dist/
 *.csv
 wandb/
 exp/
+benchmarks/logs/
 *.sh
 *.ipynb

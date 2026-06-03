@@ -30,6 +30,9 @@ class EvalParams:
     # Which eval implementation to use: 'standard' or 'ttgs'
     mode: str = "standard"
     add_dataset_trajectories: bool = False
+    adaptive_horizon_ttgs: bool = False
+    direct_horizon_threshold: float = 24.0
+    horizon_metric: str = "value_distance"
 
 
 def _get_task_infos(env) -> List[dict]:
@@ -40,7 +43,7 @@ def _filter_task_metrics(stats: Dict[str, float]) -> Dict[str, float]:
     """Keep only success/returns metrics when present."""
     out = {}
     for k, v in stats.items():
-        if k.endswith("success") or k.endswith("returns") or ("success" in k) or ("returns" in k) or ("timing." in k):
+        if k.endswith("success") or k.endswith("returns") or ("success" in k) or ("returns" in k) or ("timing." in k) or k.startswith("path_reliability."):
             out[k] = float(v)
     return out
 
@@ -91,6 +94,9 @@ def run_taskwise_evaluation(params: EvalParams) -> Tuple[Dict[str, float], Dict[
                 seed=params.seed,
                 task_id=task_id,
                 num_eval_episodes=params.num_eval_episodes,
+                adaptive_horizon_ttgs=params.adaptive_horizon_ttgs,
+                direct_horizon_threshold=params.direct_horizon_threshold,
+                horizon_metric=params.horizon_metric,
             )
             cur_renders = []
         else:
@@ -129,6 +135,12 @@ def run_taskwise_evaluation(params: EvalParams) -> Tuple[Dict[str, float], Dict[
             overall["overall_timing_graph_build"] = float(graph_build_time)
 
     return task_metrics, overall, renders
+
+
+def format_ttgs_eval_metrics_for_csv(ttgs_task_metrics, ttgs_overall):
+    metrics = dict(ttgs_task_metrics)
+    metrics.update({f'ttgs_evaluation/{k}': v for k, v in ttgs_overall.items()})
+    return metrics
 
 
 def plot_success_comparison(

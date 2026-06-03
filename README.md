@@ -56,6 +56,13 @@ cd impls
 python main.py --subsample_ablt=random_points --random_size=4000 --tau=24 --threshold=48 --env_name=humanoidmaze-giant-stitch-v0 --eval_episodes=50 --agent=agents/hiql.py --agent.actor_p_randomgoal=0.5 --agent.actor_p_trajgoal=0.5 --agent.discount=0.995 --agent.high_alpha=3.0 --agent.low_alpha=3.0 --agent.subgoal_steps=100
 ```
 
+## Clean Adaptive TTGS v2 Report
+
+This branch adds and evaluates a clean adaptive TTGS variant. See
+[`CLEAN_ADAPTIVE_TTGS_V2_REPORT.md`](CLEAN_ADAPTIVE_TTGS_V2_REPORT.md) for the
+implementation summary, experiment commands, seed-0 sweeps, held-out seed
+results, and recommendations.
+
 ## Acknowledgments
 This codebase is inspired by or partly uses code from the following repositories:
 - [OGBench](https://github.com/seohongpark/ogbench) for the dataset structure and the state-based and pixel-based environments.

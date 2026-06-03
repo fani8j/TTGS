@@ -19,7 +19,7 @@ from utils.env_utils import make_env_and_datasets
 from utils.flax_utils import restore_agent, save_agent
 from utils.log_utils import CsvLogger, get_exp_name, get_flag_dict, get_wandb_video, setup_wandb
 from ttgs import TTGS
-from eval_utils import EvalParams, run_taskwise_evaluation, plot_success_comparison
+from eval_utils import EvalParams, run_taskwise_evaluation, plot_success_comparison, format_ttgs_eval_metrics_for_csv
 FLAGS = flags.FLAGS
 
 flags.DEFINE_string('run_group', 'Debug', 'Run group.')
@@ -57,6 +57,19 @@ flags.DEFINE_integer('random_size', 5000, 'Size of random points for random poin
 flags.DEFINE_string('dist_mode', 'value', 'Distance mode for ttgs evaluation.')
 flags.DEFINE_string('penalty_mode', 'dynamic', 'Penalty mode for ttgs evaluation.')
 flags.DEFINE_float('penalty_factor', 1000.0, 'Penalty factor for ttgs evaluation.')
+flags.DEFINE_boolean('adaptive_horizon_ttgs', False, 'Whether to choose HIQL-direct or TTGS once per episode based on estimated horizon.')
+flags.DEFINE_float('direct_horizon_threshold', 24.0, 'Episode-level horizon threshold for using direct HIQL instead of TTGS.')
+flags.DEFINE_string('horizon_metric', 'value_distance', 'Metric used for adaptive horizon gating.')
+flags.DEFINE_boolean('graph_aug_start_goal', False, 'Whether to add temporary start/goal nearest-neighbor nodes per episode.')
+flags.DEFINE_integer('start_neighbor_k', 50, 'Number of dataset neighbors near the episode start to add temporarily.')
+flags.DEFINE_integer('goal_neighbor_k', 100, 'Number of dataset neighbors near the episode goal to add temporarily.')
+flags.DEFINE_string('nn_metric', 'normalized_obs', 'Nearest-neighbor metric for graph augmentation: normalized_obs or xy.')
+flags.DEFINE_boolean('path_reliability_filter', False, 'Whether to compute path reliability diagnostics.')
+flags.DEFINE_string('path_fallback_mode', 'none', 'Fallback mode for unreliable paths. Initial implementation is logging-only with none.')
+flags.DEFINE_integer('max_path_length_threshold', 80, 'Path length threshold for reliability diagnostics.')
+flags.DEFINE_float('max_edge_cost_threshold', float('inf'), 'Max edge cost threshold for reliability diagnostics.')
+flags.DEFINE_float('total_path_cost_threshold', float('inf'), 'Total path cost threshold for reliability diagnostics.')
+flags.DEFINE_float('goal_coverage_threshold', float('inf'), 'Goal coverage distance threshold for reliability diagnostics.')
 
 config_flags.DEFINE_config_file('agent', 'agents/gciql.py', lock_config=False)
 
@@ -130,6 +143,7 @@ def main(_):
     train_start_time = time.time()
     train_logger = CsvLogger(os.path.join(FLAGS.save_dir, 'train.csv'))
     eval_logger = CsvLogger(os.path.join(FLAGS.save_dir, 'eval.csv'))
+    ttgs_eval_logger = CsvLogger(os.path.join(FLAGS.save_dir, 'ttgs_eval.csv'))
     first_time = time.time()
     last_time = time.time()
     key = jax.random.PRNGKey(FLAGS.seed)
@@ -213,7 +227,7 @@ def main(_):
             if i == FLAGS.train_steps:
                 try:
                     ttgs_start_time = time.time()
-                    eval_ttgs = TTGS(eval_agent, train_dataset=train_data, dist_mode=FLAGS.dist_mode, tau=FLAGS.tau, te_horizon=FLAGS.te_horizon, batch_size=FLAGS.batch_size, error=FLAGS.error, threshold=FLAGS.threshold, subsample_ablt=FLAGS.subsample_ablt, random_size=FLAGS.random_size, subgoal_ablt=FLAGS.subgoal_ablt, ablt_seed=FLAGS.seed, penalty_mode=FLAGS.penalty_mode, penalty_factor=FLAGS.penalty_factor)
+                    eval_ttgs = TTGS(eval_agent, train_dataset=train_data, dist_mode=FLAGS.dist_mode, tau=FLAGS.tau, te_horizon=FLAGS.te_horizon, batch_size=FLAGS.batch_size, error=FLAGS.error, threshold=FLAGS.threshold, subsample_ablt=FLAGS.subsample_ablt, random_size=FLAGS.random_size, subgoal_ablt=FLAGS.subgoal_ablt, ablt_seed=FLAGS.seed, penalty_mode=FLAGS.penalty_mode, penalty_factor=FLAGS.penalty_factor, graph_aug_start_goal=FLAGS.graph_aug_start_goal, start_neighbor_k=FLAGS.start_neighbor_k, goal_neighbor_k=FLAGS.goal_neighbor_k, nn_metric=FLAGS.nn_metric, path_reliability_filter=FLAGS.path_reliability_filter, path_fallback_mode=FLAGS.path_fallback_mode, max_path_length_threshold=FLAGS.max_path_length_threshold, max_edge_cost_threshold=FLAGS.max_edge_cost_threshold, total_path_cost_threshold=FLAGS.total_path_cost_threshold, goal_coverage_threshold=FLAGS.goal_coverage_threshold)
                     # Log ttgs parameters
                     ttgs_params = {
                         'ttgs/te_horizon': eval_ttgs.te_horizon,
@@ -227,6 +241,19 @@ def main(_):
                         'ttgs/dist_mode': eval_ttgs.dist_mode,
                         'ttgs/penalty_mode': eval_ttgs.penalty_mode,
                         'ttgs/penalty_factor': eval_ttgs.penalty_factor,
+                        'ttgs/adaptive_horizon_ttgs': FLAGS.adaptive_horizon_ttgs,
+                        'ttgs/direct_horizon_threshold': FLAGS.direct_horizon_threshold,
+                        'ttgs/horizon_metric': FLAGS.horizon_metric,
+                        'ttgs/graph_aug_start_goal': FLAGS.graph_aug_start_goal,
+                        'ttgs/start_neighbor_k': FLAGS.start_neighbor_k,
+                        'ttgs/goal_neighbor_k': FLAGS.goal_neighbor_k,
+                        'ttgs/nn_metric': FLAGS.nn_metric,
+                        'ttgs/path_reliability_filter': FLAGS.path_reliability_filter,
+                        'ttgs/path_fallback_mode': FLAGS.path_fallback_mode,
+                        'ttgs/max_path_length_threshold': FLAGS.max_path_length_threshold,
+                        'ttgs/max_edge_cost_threshold': FLAGS.max_edge_cost_threshold,
+                        'ttgs/total_path_cost_threshold': FLAGS.total_path_cost_threshold,
+                        'ttgs/goal_coverage_threshold': FLAGS.goal_coverage_threshold,
                     }
                     wandb.log(ttgs_params)
 
@@ -241,6 +268,9 @@ def main(_):
                         num_eval_episodes=FLAGS.eval_episodes,
                         mode='ttgs',
                         add_dataset_trajectories=FLAGS.add_dataset_trajectories,
+                        adaptive_horizon_ttgs=FLAGS.adaptive_horizon_ttgs,
+                        direct_horizon_threshold=FLAGS.direct_horizon_threshold,
+                        horizon_metric=FLAGS.horizon_metric,
                     )
                     ttgs_task_metrics, ttgs_overall, _ = run_taskwise_evaluation(ttgs_params_eval)
 
@@ -263,6 +293,7 @@ def main(_):
 
                     wandb.log(ttgs_task_metrics)
                     wandb.log({f'ttgs_evaluation/{k}': v for k, v in ttgs_overall.items()})
+                    ttgs_eval_logger.log(format_ttgs_eval_metrics_for_csv(ttgs_task_metrics, ttgs_overall), step=i)
                     
                 except Exception as e:
                     print(f"=======TTGS Evaluation Failed: {e}=======")
@@ -288,13 +319,13 @@ def main(_):
     seed = FLAGS.seed
     
     # Extended line with hyperparameters
-    csv_line_hparams = f"{env_name_clean},{agent_name},{base_success_rate:.3f},{ttgs_success_rate:.3f},{seed},{FLAGS.te_horizon},{FLAGS.tau},{FLAGS.threshold},{FLAGS.error},{FLAGS.subsample_ablt},{FLAGS.random_size},{FLAGS.subgoal_ablt},{FLAGS.add_dataset_trajectories},{FLAGS.dist_mode},{FLAGS.penalty_mode},{FLAGS.penalty_factor}"
+    csv_line_hparams = f"{env_name_clean},{agent_name},{base_success_rate:.3f},{ttgs_success_rate:.3f},{seed},{FLAGS.te_horizon},{FLAGS.tau},{FLAGS.threshold},{FLAGS.error},{FLAGS.subsample_ablt},{FLAGS.random_size},{FLAGS.subgoal_ablt},{FLAGS.add_dataset_trajectories},{FLAGS.dist_mode},{FLAGS.penalty_mode},{FLAGS.penalty_factor},{FLAGS.adaptive_horizon_ttgs},{FLAGS.direct_horizon_threshold},{FLAGS.horizon_metric},{FLAGS.graph_aug_start_goal},{FLAGS.start_neighbor_k},{FLAGS.goal_neighbor_k},{FLAGS.nn_metric}"
 
     # Write extended CSV (separate file to keep original format stable)
     file_exists_h = os.path.exists(csv_file_hparams)
     with open(csv_file_hparams, 'a', newline='') as f:
         if not file_exists_h:
-            f.write("Environment,Base Agent,Base Success Rate,TTGS Success Rate,Seed,TE_Horizon,Tau,Threshold,Error,Subsample_Ablation_Mode,Random_Size,Subgoal_Ablation_Mode,Add_Dataset_Trajectories,Dist_Mode,Penalty_Mode,Penalty_Factor\n")
+            f.write("Environment,Base Agent,Base Success Rate,TTGS Success Rate,Seed,TE_Horizon,Tau,Threshold,Error,Subsample_Ablation_Mode,Random_Size,Subgoal_Ablation_Mode,Add_Dataset_Trajectories,Dist_Mode,Penalty_Mode,Penalty_Factor,Adaptive_Horizon_TTGS,Direct_Horizon_Threshold,Horizon_Metric,Graph_Aug_Start_Goal,Start_Neighbor_K,Goal_Neighbor_K,NN_Metric\n")
         f.write(csv_line_hparams + "\n")
     
     timing_log['total_experiment_time'] = time.time() - exp_start_time

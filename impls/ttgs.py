@@ -152,14 +152,20 @@ def make_distance_functions(agent, dist_mode: str = 'value', l2_norm_c: float = 
 # for inference only
 class TTGS:
     def __init__(self, agent, train_dataset, tau=12, te_horizon=24, batch_size=4, error=0.001, threshold=24, dist_mode='value',
-                 subsample_ablt: str = 'default', random_size: int = 5000, subgoal_ablt: str = 'default', ablt_seed: int = 0, penalty_mode: str = 'dynamic', penalty_factor: float = 1000.0):
+                 subsample_ablt: str = 'default', random_size: int = 5000, subgoal_ablt: str = 'default', ablt_seed: int = 0, penalty_mode: str = 'dynamic', penalty_factor: float = 1000.0,
+                 graph_aug_start_goal: bool = False, start_neighbor_k: int = 50, goal_neighbor_k: int = 100, nn_metric: str = 'normalized_obs',
+                 path_reliability_filter: bool = False, path_fallback_mode: str = 'none', max_path_length_threshold: int = 80,
+                 max_edge_cost_threshold: float = np.inf, total_path_cost_threshold: float = np.inf, goal_coverage_threshold: float = np.inf):
         self.agent = agent
         
         # attributes for subgoal navigation
         self.graph = None
         self.subsampled_obs = None
+        self.episode_search_obs = None
         self.dijstra_shortest_path = None
         self.l2_norm_c = None
+        self.last_graph_aug_metrics = {}
+        self.last_path_reliability_metrics = {}
 
         # distance function settings
         self.dist_mode = dist_mode
@@ -189,6 +195,24 @@ class TTGS:
         self.penalty_factor = penalty_factor
         self.penalty_mode = penalty_mode
         assert self.penalty_mode in ['dynamic', 'static', 'none']
+
+        self.graph_aug_start_goal = graph_aug_start_goal
+        self.start_neighbor_k = start_neighbor_k
+        self.goal_neighbor_k = goal_neighbor_k
+        self.nn_metric = nn_metric
+        assert self.nn_metric in ['normalized_obs', 'xy']
+        self.dataset_observations = np.asarray(train_dataset['observations'], dtype=np.float32)
+        self.dataset_obs_mean = self.dataset_observations.mean(axis=0)
+        self.dataset_obs_std = self.dataset_observations.std(axis=0)
+        self.dataset_obs_std = np.where(self.dataset_obs_std < 1e-6, 1.0, self.dataset_obs_std)
+
+        self.path_reliability_filter = path_reliability_filter
+        self.path_fallback_mode = path_fallback_mode
+        assert self.path_fallback_mode in ['none', 'hiql', 'smaller_tau']
+        self.max_path_length_threshold = max_path_length_threshold
+        self.max_edge_cost_threshold = max_edge_cost_threshold
+        self.total_path_cost_threshold = total_path_cost_threshold
+        self.goal_coverage_threshold = goal_coverage_threshold
 
         self.ablt_seed = ablt_seed
     def _init_jit_functions(self):
@@ -389,17 +413,138 @@ class TTGS:
         self.graph = G
         return
 
+    def _normalize_for_nn(self, observations):
+        observations = np.asarray(observations, dtype=np.float32)
+        if self.nn_metric == 'xy':
+            return observations[..., :2]
+        return (observations - self.dataset_obs_mean) / self.dataset_obs_std
+
+    def find_nearest_dataset_indices(self, query, k):
+        if k <= 0:
+            return np.asarray([], dtype=np.int64), np.asarray([], dtype=np.float32)
+        query_norm = self._normalize_for_nn(np.asarray(query, dtype=np.float32))
+        dataset_norm = self._normalize_for_nn(self.dataset_observations)
+        distances = np.linalg.norm(dataset_norm - query_norm, axis=1)
+        n_pick = min(int(k), len(distances))
+        idxs = np.argpartition(distances, n_pick - 1)[:n_pick]
+        order = np.argsort(distances[idxs])
+        idxs = idxs[order]
+        return idxs.astype(np.int64), distances[idxs].astype(np.float32)
+
+    def _dedupe_augmented_observations(self, augmented_obs):
+        if len(augmented_obs) == 0:
+            return np.empty((0, self.dataset_observations.shape[1]), dtype=np.float32)
+        base = np.asarray(self.subsampled_obs, dtype=np.float32)
+        unique = []
+        seen = {tuple(row.tolist()) for row in base}
+        for row in np.asarray(augmented_obs, dtype=np.float32):
+            key = tuple(row.tolist())
+            if key not in seen:
+                seen.add(key)
+                unique.append(row)
+        if not unique:
+            return np.empty((0, base.shape[1]), dtype=np.float32)
+        return np.asarray(unique, dtype=np.float32)
+
+    def _apply_edge_penalty_np(self, distances):
+        distances = np.asarray(distances, dtype=np.float32)
+        if self.penalty_mode == 'dynamic':
+            penalty_factor = np.power(float(self.penalty_factor), distances / float(self.tau))
+        elif self.penalty_mode == 'static':
+            penalty_factor = float(self.penalty_factor)
+        elif self.penalty_mode == 'none':
+            penalty_factor = 1.0
+        else:
+            raise ValueError(f"Invalid penalty mode: {self.penalty_mode}")
+        distances = np.where(distances > float(self.tau), distances * penalty_factor, distances)
+        return np.maximum(distances, 1.0)
+
+    def build_episode_augmented_graph(self, obs, goal):
+        start_idxs, start_distances = self.find_nearest_dataset_indices(obs, self.start_neighbor_k)
+        goal_idxs, goal_distances = self.find_nearest_dataset_indices(goal, self.goal_neighbor_k)
+        augmented_obs = self.dataset_observations[np.concatenate([start_idxs, goal_idxs])]
+        augmented_obs = self._dedupe_augmented_observations(augmented_obs)
+
+        base_obs = np.asarray(self.subsampled_obs, dtype=np.float32)
+        episode_obs = np.concatenate([base_obs, augmented_obs], axis=0) if len(augmented_obs) else base_obs.copy()
+        episode_graph = self.graph.copy()
+
+        if len(augmented_obs):
+            norm_obs = self._normalize_for_nn(episode_obs)
+            first_aug_idx = len(base_obs)
+            for node_idx in range(first_aug_idx, len(episode_obs)):
+                outgoing = np.linalg.norm(norm_obs - norm_obs[node_idx], axis=1)
+                incoming = np.linalg.norm(norm_obs[node_idx] - norm_obs, axis=1)
+                outgoing = self._apply_edge_penalty_np(outgoing)
+                incoming = self._apply_edge_penalty_np(incoming)
+                for other_idx in range(len(episode_obs)):
+                    if other_idx == node_idx:
+                        continue
+                    episode_graph.add_edge(node_idx, other_idx, weight=float(outgoing[other_idx]))
+                    episode_graph.add_edge(other_idx, node_idx, weight=float(incoming[other_idx]))
+
+        metrics = {
+            'num_random_nodes': int(len(base_obs)),
+            'num_start_aug_nodes': int(len(start_idxs)),
+            'num_goal_aug_nodes': int(len(goal_idxs)),
+            'num_total_episode_nodes': int(len(episode_obs)),
+            'start_nn_distance_mean': float(np.mean(start_distances)) if len(start_distances) else 0.0,
+            'goal_nn_distance_mean': float(np.mean(goal_distances)) if len(goal_distances) else 0.0,
+        }
+        return episode_graph, episode_obs, metrics
+
+    def compute_path_reliability_metrics(self, path_indices, search_graph, goal_coverage_distance):
+        edge_costs = []
+        for src, dst in zip(path_indices[:-1], path_indices[1:]):
+            edge_costs.append(float(search_graph[src][dst].get('weight', np.inf)))
+        max_edge_cost = float(max(edge_costs)) if edge_costs else 0.0
+        total_path_cost = float(sum(edge_costs))
+        path_length = int(len(path_indices))
+
+        rejection_reasons = []
+        if path_length > int(self.max_path_length_threshold):
+            rejection_reasons.append('path_length')
+        if max_edge_cost > float(self.max_edge_cost_threshold):
+            rejection_reasons.append('max_edge_cost')
+        if total_path_cost > float(self.total_path_cost_threshold):
+            rejection_reasons.append('total_path_cost')
+        if float(goal_coverage_distance) > float(self.goal_coverage_threshold):
+            rejection_reasons.append('goal_coverage_distance')
+
+        return {
+            'path_reliability_filter_enabled': bool(self.path_reliability_filter),
+            'path_would_be_rejected': bool(rejection_reasons),
+            'path_rejection_reason': ','.join(rejection_reasons) if rejection_reasons else 'none',
+            'fallback_mode': self.path_fallback_mode,
+            'fallback_used': False,
+            'path_length': path_length,
+            'max_edge_cost': max_edge_cost,
+            'total_path_cost': total_path_cost,
+            'goal_coverage_distance': float(goal_coverage_distance),
+        }
+
     def dijkstra_precompute_init(self, obs, goal):
-        dists_to_start, dists_to_goal, closest_to_start_idx, closest_to_goal_idx = self.get_dists_start_goal_trimmed(obs, goal, self.subsampled_obs)
+        search_graph = self.graph
+        search_obs = self.subsampled_obs
+        if self.graph_aug_start_goal:
+            aug_start_time = time.time()
+            search_graph, episode_obs, metrics = self.build_episode_augmented_graph(obs, goal)
+            search_obs = jnp.asarray(episode_obs)
+            metrics['runtime_graph_aug_episode'] = float(time.time() - aug_start_time)
+            self.last_graph_aug_metrics = metrics
+            wandb.log({f"ttgs/{k}": v for k, v in metrics.items()})
+
+        self.episode_search_obs = search_obs
+        dists_to_start, dists_to_goal, closest_to_start_idx, closest_to_goal_idx = self.get_dists_start_goal_trimmed(obs, goal, search_obs)
         start_idx = closest_to_start_idx.item()
         goal_idx = closest_to_goal_idx.item()
 
         try:
-            path_indices = nx.shortest_path(self.graph, start_idx, goal_idx, weight='weight')
+            path_indices = nx.shortest_path(search_graph, start_idx, goal_idx, weight='weight')
         except nx.NetworkXNoPath as exc:
             try:
                 path_indices = nx.shortest_path(
-                    self.graph,
+                    search_graph,
                     start_idx,
                     goal_idx,
                     weight='weight',
@@ -408,7 +553,13 @@ class TTGS:
             except Exception:
                 raise
 
-        self.dijstra_shortest_path = self.subsampled_obs[jnp.array(path_indices)]
+        self.dijstra_shortest_path = search_obs[jnp.array(path_indices)]
+        goal_coverage_distance = float(dists_to_goal[goal_idx])
+        reliability_metrics = self.compute_path_reliability_metrics(path_indices, search_graph, goal_coverage_distance)
+        self.last_path_reliability_metrics = reliability_metrics
+        wandb.log({f"ttgs/{k}": v for k, v in reliability_metrics.items() if not isinstance(v, str)})
+        if reliability_metrics['path_rejection_reason'] != 'none':
+            wandb.log({"ttgs/path_rejection_reason_text": reliability_metrics['path_rejection_reason']})
         wandb.log({"ttgs/shortest_path_points": len(self.dijstra_shortest_path)})
         wandb.log({"ttgs/dist_to_goal": float(self.get_distances(obs, goal))})
         return

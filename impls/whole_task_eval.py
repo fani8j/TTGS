@@ -29,6 +29,9 @@ def evaluate(
     seed,
     task_id=None,
     num_eval_episodes=50,
+    adaptive_horizon_ttgs=False,
+    direct_horizon_threshold=24,
+    horizon_metric='value_distance',
 ):
     """Evaluate the agent in the environment.
 
@@ -40,16 +43,26 @@ def evaluate(
     Returns:
         A tuple containing the statistics, trajectories, and rendered videos.
     """
+    if adaptive_horizon_ttgs and horizon_metric != 'value_distance':
+        raise ValueError(f"Unsupported horizon_metric: {horizon_metric}")
+
     def _policy_action(obs, goal, prev_info=None, seed=None):
         return agent.get_action_dijkstra_precompute(obs, goal, key=seed, prev_info=prev_info)
 
+    def _direct_policy_action(obs, goal, seed=None):
+        return agent.agent.sample_actions(observations=obs, goals=goal, seed=seed, temperature=0)
+
     policy_action = supply_rng(_policy_action, rng=jax.random.PRNGKey(seed))
+    direct_policy_action = supply_rng(_direct_policy_action, rng=jax.random.PRNGKey(seed))
 
     trajs = []
     stats = defaultdict(list)
     shortest_path_times: List[float] = []
     episode_subgoal_times: List[float] = []
     episode_action_times: List[float] = []
+    method_used_counts = defaultdict(int)
+    success_by_method = defaultdict(list)
+    estimated_horizons = []
     for i in trange(num_eval_episodes):
         traj = defaultdict(list)
         eval_seed = seed + i
@@ -57,20 +70,33 @@ def evaluate(
         goal = info.get('goal')
         done = False
         step = 0
-        path_start_time = time.time()
-        agent.dijkstra_precompute_init(observation, goal)  # get self.dijstra_shortest_path
-        path_end_time = time.time()
-        path_time = path_end_time - path_start_time
-        shortest_path_times.append(path_time)
+        method_used = 'TTGS'
+        if adaptive_horizon_ttgs:
+            estimated_horizon = float(agent.get_distances(observation, goal))
+            estimated_horizons.append(estimated_horizon)
+            if estimated_horizon <= float(direct_horizon_threshold):
+                method_used = 'HIQL_DIRECT'
+
+        if method_used == 'TTGS':
+            path_start_time = time.time()
+            agent.dijkstra_precompute_init(observation, goal)  # get self.dijstra_shortest_path
+            path_end_time = time.time()
+            path_time = path_end_time - path_start_time
+            shortest_path_times.append(path_time)
+        method_used_counts[method_used] += 1
 
         prev_info = None  # Initialize prev_info
         step_subgoal_times: List[float] = []
         step_action_times: List[float] = []
         while not done:
-            if step == 0:
-                action, act_info = policy_action(observation, goal, prev_info=None)
+            if method_used == 'HIQL_DIRECT':
+                action = direct_policy_action(observation, goal)
+                act_info = {'timings': {}}
             else:
-                action, act_info = policy_action(observation, goal, prev_info=prev_info)
+                if step == 0:
+                    action, act_info = policy_action(observation, goal, prev_info=None)
+                else:
+                    action, act_info = policy_action(observation, goal, prev_info=prev_info)
 
             action = np.array(action)
             action = np.clip(action, -1, 1)
@@ -98,6 +124,13 @@ def evaluate(
             prev_info = act_info
 
         add_to(stats, flatten(info))
+        if method_used == 'TTGS' and hasattr(agent, 'last_path_reliability_metrics'):
+            for metric_key, metric_value in agent.last_path_reliability_metrics.items():
+                if isinstance(metric_value, (bool, int, float, np.integer, np.floating)):
+                    stats[f'path_reliability.{metric_key}'].append(float(metric_value))
+        flat_info = flatten(info)
+        if 'success' in flat_info:
+            success_by_method[method_used].append(float(flat_info['success']))
         trajs.append(traj)
 
         if step_subgoal_times:
@@ -114,5 +147,17 @@ def evaluate(
         stats['timing.subgoal_selection'] = float(np.mean(episode_subgoal_times))
     if episode_action_times:
         stats['timing.action_sampling'] = float(np.mean(episode_action_times))
+
+    if adaptive_horizon_ttgs:
+        num_episodes = float(num_eval_episodes)
+        stats['adaptive_horizon.used'] = 1.0
+        stats['adaptive_horizon.direct_horizon_threshold'] = float(direct_horizon_threshold)
+        stats['adaptive_horizon.ttgs_activation_rate'] = method_used_counts['TTGS'] / num_episodes
+        stats['adaptive_horizon.hiql_direct_rate'] = method_used_counts['HIQL_DIRECT'] / num_episodes
+        if estimated_horizons:
+            stats['adaptive_horizon.estimated_horizon'] = float(np.mean(estimated_horizons))
+        for method, successes in success_by_method.items():
+            if successes:
+                stats[f'adaptive_horizon.success_rate_by_{method.lower()}'] = float(np.mean(successes))
 
     return stats, trajs
