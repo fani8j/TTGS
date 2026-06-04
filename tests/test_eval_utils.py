@@ -41,12 +41,24 @@ class EvalUtilsTest(unittest.TestCase):
                 "success": 1.0,
                 "path_reliability.path_length": 4.0,
                 "path_reliability.max_edge_cost": 2.5,
+                "adaptive_horizon.estimated_horizon_mean": 6.0,
+                "adaptive_horizon.estimated_horizon_std": 3.0,
+                "adaptive_horizon.hiql_direct_rate": 0.5,
+                "adaptive_horizon.ttgs_activation_rate": 0.5,
+                "adaptive_horizon.hiql_direct_success_rate": 1.0,
+                "adaptive_horizon.ttgs_routed_success_rate": 0.0,
                 "debug.unrelated": 9.0,
             }
         )
 
         self.assertEqual(filtered["path_reliability.path_length"], 4.0)
         self.assertEqual(filtered["path_reliability.max_edge_cost"], 2.5)
+        self.assertEqual(filtered["adaptive_horizon.estimated_horizon_mean"], 6.0)
+        self.assertEqual(filtered["adaptive_horizon.estimated_horizon_std"], 3.0)
+        self.assertEqual(filtered["adaptive_horizon.hiql_direct_rate"], 0.5)
+        self.assertEqual(filtered["adaptive_horizon.ttgs_activation_rate"], 0.5)
+        self.assertEqual(filtered["adaptive_horizon.hiql_direct_success_rate"], 1.0)
+        self.assertEqual(filtered["adaptive_horizon.ttgs_routed_success_rate"], 0.0)
         self.assertNotIn("debug.unrelated", filtered)
 
     def test_taskwise_ttgs_evaluation_passes_adaptive_horizon_options(self):

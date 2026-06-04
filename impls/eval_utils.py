@@ -43,7 +43,7 @@ def _filter_task_metrics(stats: Dict[str, float]) -> Dict[str, float]:
     """Keep only success/returns metrics when present."""
     out = {}
     for k, v in stats.items():
-        if k.endswith("success") or k.endswith("returns") or ("success" in k) or ("returns" in k) or ("timing." in k) or k.startswith("path_reliability."):
+        if k.endswith("success") or k.endswith("returns") or ("success" in k) or ("returns" in k) or ("timing." in k) or k.startswith("path_reliability.") or k.startswith("adaptive_horizon."):
             out[k] = float(v)
     return out
 
@@ -107,6 +107,9 @@ def run_taskwise_evaluation(params: EvalParams) -> Tuple[Dict[str, float], Dict[
         prefix = "evaluation" if params.mode == "standard" else "ttgs_evaluation"
         for k, v in filtered.items():
             task_metrics[f"{prefix}/{task_name}_{k}"] = v
+            if k.startswith("adaptive_horizon."):
+                overall_lists[k].append(v)
+                continue
             if k.endswith("success") or ("success" in k):
                 overall_lists["success"].append(v)
             if k.endswith("returns") or ("returns" in k):

@@ -155,9 +155,11 @@ def evaluate(
         stats['adaptive_horizon.ttgs_activation_rate'] = method_used_counts['TTGS'] / num_episodes
         stats['adaptive_horizon.hiql_direct_rate'] = method_used_counts['HIQL_DIRECT'] / num_episodes
         if estimated_horizons:
-            stats['adaptive_horizon.estimated_horizon'] = float(np.mean(estimated_horizons))
-        for method, successes in success_by_method.items():
-            if successes:
-                stats[f'adaptive_horizon.success_rate_by_{method.lower()}'] = float(np.mean(successes))
+            stats['adaptive_horizon.estimated_horizon_mean'] = float(np.mean(estimated_horizons))
+            stats['adaptive_horizon.estimated_horizon_std'] = float(np.std(estimated_horizons))
+        if success_by_method['HIQL_DIRECT']:
+            stats['adaptive_horizon.hiql_direct_success_rate'] = float(np.mean(success_by_method['HIQL_DIRECT']))
+        if success_by_method['TTGS']:
+            stats['adaptive_horizon.ttgs_routed_success_rate'] = float(np.mean(success_by_method['TTGS']))
 
     return stats, trajs

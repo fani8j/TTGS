@@ -312,6 +312,13 @@ def main(_):
     # Check if we have both base and TTGS success rates to compare
     base_success_rate = eval_metrics.get('evaluation/overall_success', 0.0) if 'eval_metrics' in locals() else 0.0
     ttgs_success_rate = ttgs_overall.get('overall_success', 0.0) if 'ttgs_overall' in locals() else 0.0
+    ttgs_overall_metrics = ttgs_overall if 'ttgs_overall' in locals() else {}
+    adaptive_horizon_mean = ttgs_overall_metrics.get('overall_adaptive_horizon_estimated_horizon_mean', float('nan'))
+    adaptive_horizon_std = ttgs_overall_metrics.get('overall_adaptive_horizon_estimated_horizon_std', float('nan'))
+    hiql_direct_rate = ttgs_overall_metrics.get('overall_adaptive_horizon_hiql_direct_rate', float('nan'))
+    ttgs_activation_rate = ttgs_overall_metrics.get('overall_adaptive_horizon_ttgs_activation_rate', float('nan'))
+    hiql_direct_success_rate = ttgs_overall_metrics.get('overall_adaptive_horizon_hiql_direct_success_rate', float('nan'))
+    ttgs_routed_success_rate = ttgs_overall_metrics.get('overall_adaptive_horizon_ttgs_routed_success_rate', float('nan'))
     
     # Extract environment name
     env_name_clean = FLAGS.env_name.replace('-v0', '')
@@ -319,13 +326,13 @@ def main(_):
     seed = FLAGS.seed
     
     # Extended line with hyperparameters
-    csv_line_hparams = f"{env_name_clean},{agent_name},{base_success_rate:.3f},{ttgs_success_rate:.3f},{seed},{FLAGS.te_horizon},{FLAGS.tau},{FLAGS.threshold},{FLAGS.error},{FLAGS.subsample_ablt},{FLAGS.random_size},{FLAGS.subgoal_ablt},{FLAGS.add_dataset_trajectories},{FLAGS.dist_mode},{FLAGS.penalty_mode},{FLAGS.penalty_factor},{FLAGS.adaptive_horizon_ttgs},{FLAGS.direct_horizon_threshold},{FLAGS.horizon_metric},{FLAGS.graph_aug_start_goal},{FLAGS.start_neighbor_k},{FLAGS.goal_neighbor_k},{FLAGS.nn_metric}"
+    csv_line_hparams = f"{env_name_clean},{agent_name},{base_success_rate:.3f},{ttgs_success_rate:.3f},{seed},{FLAGS.te_horizon},{FLAGS.tau},{FLAGS.threshold},{FLAGS.error},{FLAGS.subsample_ablt},{FLAGS.random_size},{FLAGS.subgoal_ablt},{FLAGS.add_dataset_trajectories},{FLAGS.dist_mode},{FLAGS.penalty_mode},{FLAGS.penalty_factor},{FLAGS.adaptive_horizon_ttgs},{FLAGS.direct_horizon_threshold},{FLAGS.horizon_metric},{FLAGS.graph_aug_start_goal},{FLAGS.start_neighbor_k},{FLAGS.goal_neighbor_k},{FLAGS.nn_metric},{adaptive_horizon_mean:.3f},{adaptive_horizon_std:.3f},{hiql_direct_rate:.3f},{ttgs_activation_rate:.3f},{hiql_direct_success_rate:.3f},{ttgs_routed_success_rate:.3f}"
 
     # Write extended CSV (separate file to keep original format stable)
     file_exists_h = os.path.exists(csv_file_hparams)
     with open(csv_file_hparams, 'a', newline='') as f:
         if not file_exists_h:
-            f.write("Environment,Base Agent,Base Success Rate,TTGS Success Rate,Seed,TE_Horizon,Tau,Threshold,Error,Subsample_Ablation_Mode,Random_Size,Subgoal_Ablation_Mode,Add_Dataset_Trajectories,Dist_Mode,Penalty_Mode,Penalty_Factor,Adaptive_Horizon_TTGS,Direct_Horizon_Threshold,Horizon_Metric,Graph_Aug_Start_Goal,Start_Neighbor_K,Goal_Neighbor_K,NN_Metric\n")
+            f.write("Environment,Base Agent,Base Success Rate,TTGS Success Rate,Seed,TE_Horizon,Tau,Threshold,Error,Subsample_Ablation_Mode,Random_Size,Subgoal_Ablation_Mode,Add_Dataset_Trajectories,Dist_Mode,Penalty_Mode,Penalty_Factor,Adaptive_Horizon_TTGS,Direct_Horizon_Threshold,Horizon_Metric,Graph_Aug_Start_Goal,Start_Neighbor_K,Goal_Neighbor_K,NN_Metric,Adaptive_Horizon_Mean,Adaptive_Horizon_Std,HIQL_Direct_Rate,TTGS_Activation_Rate,HIQL_Direct_Success_Rate,TTGS_Routed_Success_Rate\n")
         f.write(csv_line_hparams + "\n")
     
     timing_log['total_experiment_time'] = time.time() - exp_start_time

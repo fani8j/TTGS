@@ -11,15 +11,19 @@ import whole_task_eval
 
 
 class OneStepEnv:
-    def __init__(self):
+    def __init__(self, successes=None):
         self.actions = []
+        self.successes = successes or [1.0]
+        self.reset_count = 0
 
     def reset(self, options=None):
+        self.reset_count += 1
         return np.array([0.0], dtype=np.float32), {"goal": np.array([1.0], dtype=np.float32)}
 
     def step(self, action):
         self.actions.append(np.asarray(action))
-        info = {"success": 1.0, "episode": {"return": 1.0}}
+        success = self.successes[min(self.reset_count - 1, len(self.successes) - 1)]
+        info = {"success": success, "episode": {"return": success}}
         return np.array([1.0], dtype=np.float32), 1.0, True, False, info
 
 
@@ -57,6 +61,18 @@ class FakeTTGS:
     def get_action_dijkstra_precompute(self, obs, goal, prev_info=None, key=None):
         self.ttgs_action_calls += 1
         return np.array([0.75], dtype=np.float32), {"timings": {}}
+
+
+class SequentialHorizonTTGS(FakeTTGS):
+    def __init__(self, estimated_horizons):
+        super().__init__(estimated_horizon=0.0)
+        self.estimated_horizons = list(estimated_horizons)
+        self.distance_calls = 0
+
+    def get_distances(self, obs, goal):
+        value = self.estimated_horizons[self.distance_calls]
+        self.distance_calls += 1
+        return value
 
 
 class WholeTaskEvalTest(unittest.TestCase):
@@ -116,6 +132,26 @@ class WholeTaskEvalTest(unittest.TestCase):
                 direct_horizon_threshold=5.0,
                 horizon_metric="raw_l2",
             )
+
+    def test_episode_horizon_gate_reports_mean_std_and_method_success_rates(self):
+        env = OneStepEnv(successes=[1.0, 0.0])
+        agent = SequentialHorizonTTGS(estimated_horizons=[3.0, 9.0])
+
+        stats, _ = whole_task_eval.evaluate(
+            agent,
+            env,
+            seed=0,
+            num_eval_episodes=2,
+            adaptive_horizon_ttgs=True,
+            direct_horizon_threshold=5.0,
+        )
+
+        self.assertEqual(stats["adaptive_horizon.estimated_horizon_mean"], 6.0)
+        self.assertEqual(stats["adaptive_horizon.estimated_horizon_std"], 3.0)
+        self.assertEqual(stats["adaptive_horizon.hiql_direct_rate"], 0.5)
+        self.assertEqual(stats["adaptive_horizon.ttgs_activation_rate"], 0.5)
+        self.assertEqual(stats["adaptive_horizon.hiql_direct_success_rate"], 1.0)
+        self.assertEqual(stats["adaptive_horizon.ttgs_routed_success_rate"], 0.0)
 
 
 if __name__ == "__main__":
