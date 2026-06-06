@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- Primary Meta Tags -->
+  <meta name="title" content="Reducing Effective Horizon with Adaptive Test-Time Graph Search in Offline Goal-Conditioned RL">
+  <meta name="description" content="Adaptive TTGS: a test-time controller that activates graph search only when an offline goal-conditioned task is effectively long-horizon, cutting graph cost while preserving long-horizon success on OGBench.">
+  <meta name="keywords" content="reinforcement learning, goal-conditioned RL, offline RL, graph search, test-time planning, effective horizon, HIQL, TTGS, OGBench, NYCU">
+  <meta name="author" content="Mochamad Farhan Ali Irfani, Hsiang Lee, Jacky Hsu">
+  <meta name="robots" content="index, follow">
+  <meta name="language" content="English">
+
+  <!-- Open Graph / Facebook -->
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="NYCU — Reinforcement Learning Final Project 2026">
+  <meta property="og:title" content="Reducing Effective Horizon with Adaptive Test-Time Graph Search in Offline Goal-Conditioned RL">
+  <meta property="og:description" content="Adaptive TTGS activates test-time graph search only when it is likely to help, reducing graph cost while preserving long-horizon success on OGBench.">
+  <meta property="og:image" content="static/images/ttgs_teaser.png">
+  <meta property="og:image:alt" content="Adaptive TTGS method overview">
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Reducing Effective Horizon with Adaptive Test-Time Graph Search">
+  <meta name="twitter:description" content="An adaptive test-time controller for offline goal-conditioned RL.">
+  <meta name="twitter:image" content="static/images/ttgs_teaser.png">
+
+  <!-- Academic/Research Specific -->
+  <meta name="citation_title" content="Reducing Effective Horizon with Adaptive Test-Time Graph Search in Offline Goal-Conditioned RL">
+  <meta name="citation_author" content="Irfani, Mochamad Farhan Ali">
+  <meta name="citation_author" content="Lee, Hsiang">
+  <meta name="citation_author" content="Hsu, Jacky">
+  <meta name="citation_publication_date" content="2026">
+
+  <!-- Additional SEO -->
+  <meta name="theme-color" content="#2563eb">
+
+  <!-- Preconnect for performance -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://ajax.googleapis.com">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+
+  <title>Adaptive Test-Time Graph Search for Offline Goal-Conditioned RL | NYCU RL Final Project</title>
+
+  <!-- Favicon and App Icons -->
+  <link rel="icon" type="image/x-icon" href="static/images/favicon.ico">
+  <link rel="apple-touch-icon" href="static/images/favicon.ico">
+
+  <!-- Critical CSS - Load synchronously -->
+  <link rel="stylesheet" href="static/css/bulma.min.css">
+  <link rel="stylesheet" href="static/css/index.css">
+
+  <!-- Non-critical CSS - Load asynchronously -->
+  <link rel="preload" href="static/css/bulma-carousel.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+  <link rel="preload" href="static/css/bulma-slider.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+  <link rel="preload" href="static/css/fontawesome.all.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+  <link rel="preload" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+
+  <!-- Fallback for browsers that don't support preload -->
+  <noscript>
+    <link rel="stylesheet" href="static/css/bulma-carousel.min.css">
+    <link rel="stylesheet" href="static/css/bulma-slider.min.css">
+    <link rel="stylesheet" href="static/css/fontawesome.all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+  </noscript>
+
+  <!-- Fonts - Optimized loading -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Defer non-critical JavaScript -->
+  <script defer src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+  <script defer src="static/js/fontawesome.all.min.js"></script>
+  <script defer src="static/js/bulma-carousel.min.js"></script>
+  <script defer src="static/js/bulma-slider.min.js"></script>
+  <script defer src="static/js/index.js"></script>
+
+  <style>
+    /* Project-specific styling for tables and bar charts */
+    .results-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; margin: 1rem 0; }
+    .results-table th, .results-table td { padding: 0.45rem 0.7rem; text-align: center; border-bottom: 1px solid #e6e6e6; }
+    .results-table thead th { border-bottom: 2px solid #b5b5b5; background: #fafafa; }
+    .results-table td.lcell, .results-table th.lcell { text-align: left; }
+    .results-table tbody tr:hover { background: #f5f9ff; }
+    .pos { color: #2e8b57; font-weight: 600; }
+    .neg { color: #c0392b; font-weight: 600; }
+    .barchart { max-width: 720px; margin: 1.5rem auto; }
+    .bar-group { margin-bottom: 1.4rem; }
+    .bar-group-title { font-weight: 700; margin-bottom: 0.4rem; }
+    .bar-row { display: flex; align-items: center; margin: 0.3rem 0; }
+    .bar-label { flex: 0 0 170px; text-align: right; padding-right: 0.8rem; font-size: 0.88rem; }
+    .bar-track { flex: 1 1 auto; background: #eee; border-radius: 4px; height: 22px; position: relative; }
+    .bar-fill { height: 100%; border-radius: 4px; }
+    .bar-val { flex: 0 0 48px; text-align: left; padding-left: 0.6rem; font-weight: 600; font-size: 0.88rem; }
+    .c-hiql { background: #3b6fb6; }
+    .c-ttgs { background: #e08a3c; }
+    .c-adapt { background: #4a9d5b; }
+    .legend { text-align: center; margin-top: 0.5rem; font-size: 0.85rem; }
+    .legend span { margin: 0 0.7rem; }
+    .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+    .mode-card { border: 1px solid #e6e6e6; border-radius: 8px; padding: 0.9rem 1.1rem; margin-bottom: 0.8rem; background: #fff; }
+    .mode-card code { font-weight: 700; }
+  </style>
+</head>
+<body>
+
+
+  <!-- Scroll to Top Button -->
+  <button class="scroll-to-top" onclick="scrollToTop()" title="Scroll to top" aria-label="Scroll to top">
+    <i class="fas fa-chevron-up"></i>
+  </button>
+
+  <main id="main-content">
+  <section class="hero">
+    <div class="hero-body">
+      <div class="container is-max-desktop">
+        <div class="columns is-centered">
+          <div class="column has-text-centered">
+            <h1 class="title is-1 publication-title">Reducing Effective Horizon with Adaptive<br>Test-Time Graph Search in Offline Goal-Conditioned RL</h1>
+            <p class="is-size-5" style="margin-bottom: 1rem; color:#555;">
+              Reinforcement Learning Final Project — Track: Algorithm
+            </p>
+            <div class="is-size-5 publication-authors">
+              <span class="author-block">Mochamad Farhan Ali Irfani,</span>
+              <span class="author-block">Hsiang Lee,</span>
+              <span class="author-block">Jacky Hsu</span>
+            </div>
+
+            <div class="is-size-6 publication-authors" style="color:#777;">
+              <span class="author-block">{farhanali.ee14, jasonlee.bt10, chichi.cs12}@nycu.edu.tw</span>
+            </div>
+
+            <div class="is-size-5 publication-authors" style="margin-top:0.5rem;">
+              <span class="author-block">Department of Computer Science<br>National Yang Ming Chiao Tung University, 2026</span>
+            </div>
+
+            <div class="column has-text-centered">
+              <div class="publication-links">
+                <!-- Our report -->
+                <span class="link-block">
+                  <a href="static/pdfs/midterm_report.pdf" target="_blank"
+                  class="external-link button is-normal is-rounded is-dark">
+                  <span class="icon">
+                    <i class="fas fa-file-pdf"></i>
+                  </span>
+                  <span>Report</span>
+                </a>
+              </span>
+
+              <!-- Code -->
+              <span class="link-block">
+                <a href="https://github.com/fani8j/TTGS" target="_blank"
+                class="external-link button is-normal is-rounded is-dark">
+                <span class="icon">
+                  <i class="fab fa-github"></i>
+                </span>
+                <span>Code</span>
+              </a>
+            </span>
+
+            <!-- Original TTGS paper -->
+            <span class="link-block">
+              <a href="https://arxiv.org/abs/2510.07257" target="_blank"
+              class="external-link button is-normal is-rounded is-dark">
+              <span class="icon">
+                <i class="ai ai-arxiv"></i>
+              </span>
+              <span>TTGS Paper</span>
+            </a>
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+</section>
+
+
+<!-- Teaser image -->
+<section class="hero teaser">
+  <div class="container is-max-desktop">
+    <div class="hero-body">
+      <img src="static/images/ttgs_teaser.png" alt="Test-Time Graph Search overview" style="width:72%; display:block; margin:0 auto;">
+      <h2 class="subtitle has-text-centered" style="margin-top:1rem;">
+        Test-Time Graph Search (TTGS) wraps a frozen offline policy with a training-free graph planner.
+        We make it <strong>adaptive</strong>: graph search is activated <em>only when a task looks
+        effectively long-horizon</em>, reducing graph-construction cost while keeping the long-horizon
+        success gains.
+      </h2>
+    </div>
+  </div>
+</section>
+<!-- End teaser image -->
+
+<!-- Abstract -->
+<section class="section hero is-light">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Abstract</h2>
+        <div class="content has-text-justified">
+          <p>
+            Offline goal-conditioned reinforcement learning (GCRL) learns policies that reach
+            user-specified goals from a fixed dataset, without additional training interaction. A recent
+            method, <strong>Test-Time Graph Search (TTGS)</strong>, improves long-horizon goal-reaching
+            by constructing a graph over offline states and searching for intermediate subgoals during
+            inference. TTGS is a lightweight wrapper around a frozen base learner, evaluated on OGBench.
+            Based on our implementation and midterm experiments, the effect of TTGS is clearly
+            <strong>task-dependent</strong>: HumanoidMaze benefits strongly from search, while Cube does
+            not yet show a success improvement. This motivates an <strong>adaptive</strong> version of
+            TTGS that decides <em>when</em> and <em>how much</em> graph search to use. Our goal is to
+            reduce the effective horizon on stitching-heavy problems while avoiding unnecessary graph
+            cost or performance degradation on easier tasks. Current results support a strong HumanoidMaze
+            success improvement (0.02&nbsp;→&nbsp;0.72), no Cube success improvement yet, and measurable
+            graph-construction savings from the budgeted adaptive variants.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- End abstract -->
+
+
+<!-- Method -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered">
+      <div class="column is-full">
+        <h2 class="title is-3 has-text-centered">Method: Adaptive TTGS</h2>
+        <div class="content has-text-justified">
+          <p>
+            We use <strong>HIQL</strong> as the frozen base learner — a strong hierarchical offline GCRL
+            method that already predicts latent subgoals. Standard TTGS always builds a graph over sampled
+            offline states and searches for a chain of intermediate subgoals for the frozen backbone.
+            Instead, our adaptive controller first computes a lightweight <strong>effective-horizon
+            proxy</strong> (e.g. state–goal distance or graph shortest-path length). If the goal looks
+            local, the agent runs HIQL directly; if it looks stitching-heavy, graph search is activated to
+            decompose the target into shorter subgoals. We preserve the original <code>full_ttgs</code>
+            behavior and add four adaptive modes:
+          </p>
+          <div class="mode-card">
+            <code>reliable_adaptive</code> — checks path quality and falls back to direct HIQL behavior
+            when the graph path appears unsafe or low-confidence.
+          </div>
+          <div class="mode-card">
+            <code>budgeted_adaptive</code> — estimates start–goal difficulty and chooses a smaller or
+            larger graph budget instead of always using the full candidate graph.
+          </div>
+          <div class="mode-card">
+            <code>keypoint</code> — changes graph-node selection by using selected dataset observations
+            rather than purely random candidates.
+          </div>
+          <div class="mode-card">
+            <code>combined</code> — composes budget selection with reliability checks.
+          </div>
+          <p>
+            The controller records graph-construction time, selected graph size, fallback rate, average
+            path length, and total path cost, since graph construction is the dominant measurable
+            test-time overhead. The objective is not to retrain the base policy, but to improve test-time
+            goal-reaching by choosing a better inference strategy.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- End method -->
+
+
+<!-- Benchmark environments -->
+<section class="section hero is-light">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-full">
+        <h2 class="title is-3">Benchmark &amp; Setup</h2>
+        <div class="content">
+          <img src="static/images/env_teaser.png" alt="OGBench environments" style="width:100%; display:block; margin:0 auto;">
+          <p class="has-text-justified" style="margin-top:1rem;">
+            We use <a href="https://github.com/seohongpark/ogbench" target="_blank">OGBench</a>, focusing
+            on two tasks with contrasting behavior:
+            <code>humanoidmaze-giant-stitch-v0</code> (a hard locomotion task with strong stitching
+            characteristics) and <code>cube-single-play-v0</code> (a manipulation-oriented task).
+            Baselines are the frozen <strong>HIQL</strong> policy and standard <strong>Full TTGS</strong>;
+            our method is the <strong>Adaptive TTGS</strong> family. We report overall success rate (mean
+            over seeds) and test-time overhead (graph build time, graph size, fallback rate, path
+            length/cost).
+          </p>
+          <p class="has-text-justified">
+            <strong>Engineering constraint.</strong> Graph size is bounded by memory:
+            <code>random_size=2000</code> is operational for grid evaluation, <code>5000</code> is the
+            maximum confirmed single-run stress point, and <code>7500</code> crashed the machine — so
+            larger graphs are outside our safe evaluation envelope.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- End benchmark environments -->
+
+
+<!-- Results: success -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered">
+      <div class="column is-full">
+        <h2 class="title is-3 has-text-centered">Results — Success Rate</h2>
+        <div class="content">
+          <p class="has-text-justified">
+            Success is <strong>task-specific</strong>. On HumanoidMaze, TTGS lifts a near-zero HIQL
+            baseline to high success, and our budgeted adaptive variant pushes it further. On Cube, TTGS
+            does not beat the HIQL baseline under the tested budgets.
+          </p>
+
+          <div class="barchart">
+            <div class="bar-group">
+              <div class="bar-group-title">HumanoidMaze (giant-stitch)</div>
+              <div class="bar-row"><span class="bar-label">HIQL</span><div class="bar-track"><div class="bar-fill c-hiql" style="width:2%"></div></div><span class="bar-val">0.02</span></div>
+              <div class="bar-row"><span class="bar-label">Full TTGS</span><div class="bar-track"><div class="bar-fill c-ttgs" style="width:66%"></div></div><span class="bar-val">0.66</span></div>
+              <div class="bar-row"><span class="bar-label">Budgeted Adaptive (best)</span><div class="bar-track"><div class="bar-fill c-adapt" style="width:72%"></div></div><span class="bar-val">0.72</span></div>
+            </div>
+            <div class="bar-group">
+              <div class="bar-group-title">Cube (single-play)</div>
+              <div class="bar-row"><span class="bar-label">HIQL</span><div class="bar-track"><div class="bar-fill c-hiql" style="width:20%"></div></div><span class="bar-val">0.20</span></div>
+              <div class="bar-row"><span class="bar-label">Full TTGS</span><div class="bar-track"><div class="bar-fill c-ttgs" style="width:8%"></div></div><span class="bar-val">0.08</span></div>
+              <div class="bar-row"><span class="bar-label">Budgeted Adaptive (best)</span><div class="bar-track"><div class="bar-fill c-adapt" style="width:16%"></div></div><span class="bar-val">0.16</span></div>
+            </div>
+            <div class="legend">
+              <span><span class="swatch c-hiql"></span>HIQL</span>
+              <span><span class="swatch c-ttgs"></span>Full TTGS</span>
+              <span><span class="swatch c-adapt"></span>Budgeted Adaptive (best)</span>
+            </div>
+          </div>
+
+          <table class="results-table">
+            <thead>
+              <tr><th class="lcell">Environment</th><th>HIQL</th><th>Full TTGS</th><th>Budgeted Adaptive (best)</th><th>Best Δ</th><th class="lcell">Conclusion</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="lcell">HumanoidMaze</td><td>0.02</td><td>0.66</td><td>0.72</td><td class="pos">+0.70</td><td class="lcell">Strong TTGS success gain</td></tr>
+              <tr><td class="lcell">Cube</td><td>0.20</td><td>0.08</td><td>0.16</td><td class="neg">−0.04</td><td class="lcell">No TTGS success gain</td></tr>
+            </tbody>
+          </table>
+          <p class="has-text-justified" style="font-size:0.88rem; color:#666;">
+            Best Δ = best TTGS-family result minus the HIQL comparison baseline. On Cube, an
+            <code>r4000</code> method check raises budgeted adaptive TTGS to 0.16, which matches but does
+            not beat HIQL — yet still improves over the original Full TTGS result (0.08).
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- End results success -->
+
+
+<!-- Results: efficiency -->
+<section class="section hero is-light">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered">
+      <div class="column is-full">
+        <h2 class="title is-3 has-text-centered">Results — Test-Time Efficiency</h2>
+        <div class="content">
+          <p class="has-text-justified">
+            From the completed <code>random_size=2000</code> grid (5 variants × 2 environments × 3 seeds,
+            30/30 runs OK). Budgeted and combined variants select smaller graphs on some episodes,
+            reducing graph nodes and build time under the same full-budget ceiling. Fallback rate is 0.0
+            across these rows, so the savings reflect budget/graph-construction behavior rather than
+            frequent fallback.
+          </p>
+          <table class="results-table">
+            <thead>
+              <tr><th class="lcell">Env</th><th class="lcell">Method</th><th>Runtime (s)</th><th>Build (s)</th><th>Nodes</th><th>Fallback</th><th>Path Len.</th><th>Path Cost</th></tr>
+            </thead>
+            <tbody>
+              <tr><td class="lcell">Cube</td><td class="lcell">Full TTGS</td><td>0.51</td><td>13.69</td><td>2000</td><td>0.00</td><td>2.07</td><td>1.91</td></tr>
+              <tr><td class="lcell">Cube</td><td class="lcell">Reliable</td><td>0.63</td><td>15.57</td><td>2000</td><td>0.00</td><td>1.98</td><td>2.15</td></tr>
+              <tr><td class="lcell">Cube</td><td class="lcell">Budgeted</td><td>0.50</td><td>9.64</td><td>1500</td><td>0.00</td><td>1.96</td><td>2.03</td></tr>
+              <tr><td class="lcell">Cube</td><td class="lcell">Keypoint</td><td>0.53</td><td>13.98</td><td>2000</td><td>0.00</td><td>1.98</td><td>2.14</td></tr>
+              <tr><td class="lcell">Cube</td><td class="lcell">Combined</td><td>0.51</td><td>9.61</td><td>1500</td><td>0.00</td><td>1.98</td><td>2.02</td></tr>
+              <tr><td class="lcell">HumanoidMaze</td><td class="lcell">Full TTGS</td><td>3.14</td><td>14.14</td><td>2000</td><td>0.00</td><td>1.56</td><td>0.60</td></tr>
+              <tr><td class="lcell">HumanoidMaze</td><td class="lcell">Reliable</td><td>3.07</td><td>14.09</td><td>2000</td><td>0.00</td><td>1.56</td><td>0.60</td></tr>
+              <tr><td class="lcell">HumanoidMaze</td><td class="lcell">Budgeted</td><td>3.02</td><td>7.18</td><td>1167</td><td>0.00</td><td>1.56</td><td>0.63</td></tr>
+              <tr><td class="lcell">HumanoidMaze</td><td class="lcell">Keypoint</td><td>3.10</td><td>14.25</td><td>2000</td><td>0.00</td><td>1.51</td><td>0.55</td></tr>
+              <tr><td class="lcell">HumanoidMaze</td><td class="lcell">Combined</td><td>3.04</td><td>6.79</td><td>1100</td><td>0.00</td><td>1.76</td><td>0.76</td></tr>
+            </tbody>
+          </table>
+          <p class="has-text-justified" style="font-size:0.88rem; color:#666;">
+            Budgeted/Combined cut average graph size (Cube: 1500 vs 2000; HumanoidMaze: ~1167 / ~1100 vs
+            2000) and roughly halve build time on HumanoidMaze (≈7s vs ≈14s) at comparable path quality.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- End results efficiency -->
+
+
+<!-- Limitations / contributions -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered">
+      <div class="column is-full">
+        <h2 class="title is-3 has-text-centered">Takeaways &amp; Next Steps</h2>
+        <div class="content has-text-justified">
+          <ul>
+            <li><strong>Task-specific success.</strong> HumanoidMaze supports a strong success claim; Cube does not benefit under the tested budgets.</li>
+            <li><strong>Efficiency without quality loss.</strong> Budgeted adaptive selection reduces graph size and build time while keeping path length/cost comparable.</li>
+            <li><strong>Next:</strong> confirm HumanoidMaze with more seeds, investigate why Cube does not benefit, and disentangle adaptive <em>success</em> tuning from adaptive <em>efficiency</em> tuning.</li>
+          </ul>
+          <h3 class="title is-5" style="margin-top:1.5rem;">Team Contributions</h3>
+          <ul>
+            <li><strong>Mochamad Farhan Ali Irfani</strong> — environment setup, codebase management for OGBench / HIQL / TTGS, baseline experiment execution.</li>
+            <li><strong>Hsiang Lee</strong> — implementation of adaptive TTGS activation rules and ablation studies on horizon proxies.</li>
+            <li><strong>Jacky Hsu</strong> — result aggregation, visualization, analysis of task-dependent behavior, report / poster preparation.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- End limitations -->
+
+
+<!--BibTex citation -->
+  <section class="section hero is-light" id="BibTeX">
+    <div class="container is-max-desktop content">
+      <div class="bibtex-header">
+        <h2 class="title">BibTeX</h2>
+        <button class="copy-bibtex-btn" onclick="copyBibTeX()" title="Copy BibTeX to clipboard">
+          <i class="fas fa-copy"></i>
+          <span class="copy-text">Copy</span>
+        </button>
+      </div>
+      <p style="color:#666;">Our project builds directly on TTGS. Please cite the original method:</p>
+      <pre id="bibtex-code"><code>@article{opryshko2025ttgs,
+  title   = {Test-Time Graph Search for Goal-Conditioned Reinforcement Learning},
+  author  = {Opryshko, Evgenii and Quan, Junwei and Voelcker, Claas and Du, Yilun and Gilitschenski, Igor},
+  journal = {arXiv preprint arXiv:2510.07257},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2510.07257}
+}</code></pre>
+    </div>
+</section>
+<!--End BibTex citation -->
+
+
+  <footer class="footer">
+  <div class="container">
+    <div class="columns is-centered">
+      <div class="column is-8">
+        <div class="content">
+          <p class="has-text-centered">
+            Course project for Reinforcement Learning at NYCU (2026). Built on
+            <a href="https://arxiv.org/abs/2510.07257" target="_blank">TTGS</a> (Opryshko et al., 2025),
+            <a href="https://github.com/seohongpark/ogbench" target="_blank">OGBench</a> and HIQL (Park et al.).
+            Code: <a href="https://github.com/fani8j/TTGS" target="_blank">github.com/fani8j/TTGS</a>.
+          </p>
+          <p>
+            This page was built using the <a href="https://github.com/eliahuhorwitz/Academic-project-page-template" target="_blank">Academic Project Page Template</a> which was adopted from the <a href="https://nerfies.github.io" target="_blank">Nerfies</a> project page.
+            You are free to borrow the source code of this website, we just ask that you link back to this page in the footer. <br> This website is licensed under a <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank">Creative
+            Commons Attribution-ShareAlike 4.0 International License</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+  </main>
+  </body>
+  </html>

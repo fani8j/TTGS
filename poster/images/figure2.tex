@@ -1,0 +1,32 @@
+% Success-rate comparison across environments
+\begin{figure}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    bar width=22pt,
+    width=0.92\colwidth,
+    height=14cm,
+    enlarge x limits=0.45,
+    ymin=0, ymax=1,
+    ymajorgrids=true,
+    ylabel={Overall success rate},
+    symbolic x coords={HumanoidMaze, Cube},
+    xtick=data,
+    nodes near coords,
+    nodes near coords style={font=\small},
+    every axis plot/.append style={fill opacity=0.9, draw=black, line width=0.4pt},
+    legend style={at={(0.5,1.04)}, anchor=south, legend columns=-1, column sep=0.4cm},
+    legend cell align=left,
+]
+\addplot+[fill=nycublue!70] coordinates {(HumanoidMaze,0.02) (Cube,0.20)};
+\addplot+[fill=orange!80]   coordinates {(HumanoidMaze,0.66) (Cube,0.08)};
+\addplot+[fill=green!55!black] coordinates {(HumanoidMaze,0.72) (Cube,0.16)};
+\legend{HIQL, Full TTGS, Budgeted Adaptive (best)}
+\end{axis}
+\end{tikzpicture}
+\caption{Success is task-specific. On HumanoidMaze, TTGS lifts a near-zero HIQL baseline
+($0.02 \rightarrow 0.66$) and our budgeted adaptive variant reaches $0.72$ ($+0.70$). On Cube,
+TTGS does not beat the HIQL baseline under the tested budgets.}
+\label{fig:success}
+\end{figure}
