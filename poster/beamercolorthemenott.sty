@@ -1,0 +1,56 @@
+% "nott"-style color theme for the gemini poster theme
+% Re-created to match the modified IITB/Nottingham template, tuned to NYCU blue.
+% https://github.com/anishathalye/gemini
+
+% ====================
+% Definitions
+% ====================
+
+\definecolor{lightgray}{RGB}{245, 246, 250}
+\definecolor{nycublue}{RGB}{0, 60, 130}      % NYCU primary blue
+\definecolor{nycudark}{RGB}{0, 38, 84}       % darker navy for rules
+\definecolor{nycusky}{RGB}{226, 238, 252}    % light blue tint
+\definecolor{nycugold}{RGB}{255, 244, 214}   % soft highlight for alert blocks
+
+% ====================
+% Theme
+% ====================
+
+% Basic colors
+\setbeamercolor{palette primary}{fg=black,bg=white}
+\setbeamercolor{palette secondary}{fg=black,bg=white}
+\setbeamercolor{palette tertiary}{bg=black,fg=white}
+\setbeamercolor{palette quaternary}{fg=black,bg=white}
+\setbeamercolor{structure}{fg=nycudark}
+
+% Headline
+\setbeamercolor{headline}{fg=lightgray,bg=nycublue}
+\setbeamercolor{headline rule}{bg=nycudark}
+
+% Block
+\setbeamercolor{block title}{fg=nycublue,bg=white}
+\setbeamercolor{block separator}{bg=black}
+\setbeamercolor{block body}{fg=black,bg=white}
+
+% Alert Block
+\setbeamercolor{block title alerted}{fg=nycudark,bg=nycugold}
+\setbeamercolor{block separator alerted}{bg=black}
+\setbeamercolor{block body alerted}{fg=black,bg=nycugold}
+
+% Example Block
+\setbeamercolor{block title example}{fg=nycublue,bg=nycusky}
+\setbeamercolor{block separator example}{bg=black}
+\setbeamercolor{block body example}{fg=black,bg=nycusky}
+
+% Heading
+\setbeamercolor{heading}{fg=black}
+
+% Itemize
+\setbeamercolor{item}{fg=nycublue}
+
+% Bibliography
+\setbeamercolor{bibliography item}{fg=black}
+\setbeamercolor{bibliography entry author}{fg=black}
+\setbeamercolor{bibliography entry title}{fg=black}
+\setbeamercolor{bibliography entry location}{fg=black}
+\setbeamercolor{bibliography entry note}{fg=black}

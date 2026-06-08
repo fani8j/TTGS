@@ -1,0 +1,245 @@
+%-------------------------------------
+% Gemini poster theme (Anish Athalye), modified IITB template by Dr. Rahul Raoniar.
+% Filled in for: Adaptive Test-Time Graph Search in Offline Goal-Conditioned RL.
+%-------------------------------------
+
+\documentclass[final,20pt]{beamer}
+
+% ====================
+% Packages
+% ====================
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[orientation=portrait,size=a1,scale=1.0]{beamerposter}
+\usetheme{gemini}
+\usecolortheme{nott}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.14}
+\usepackage{anyfontsize}
+\usepackage{xcolor}
+\usepackage[skip=2pt,font=large]{subcaption}
+\usepackage{adjustbox}
+
+% ----------------------------------
+% For plotting study methodology
+% ----------------------------------
+
+\usetikzlibrary{shapes.geometric, arrows}
+
+% Defining TikZ styles
+\tikzstyle{startstop} = [rectangle, rounded corners, minimum width=3cm, minimum height=1cm, text centered, text width=11cm, draw=black, fill=white]
+\tikzstyle{process}   = [rectangle, minimum width=3cm, minimum height=1cm, text centered, text width=11cm, draw=black, fill=white]
+\tikzstyle{arrow}     = [ultra thick,->,>=stealth]
+
+% ====================
+% Lengths
+% ====================
+
+\newlength{\sepwidth}
+\newlength{\colwidth}
+\setlength{\sepwidth}{0.025\paperwidth}
+\setlength{\colwidth}{0.45\paperwidth}
+
+\newcommand{\separatorcolumn}{\begin{column}{\sepwidth}\end{column}}
+
+% ====================
+% Title
+% ====================
+
+\title{Reducing Effective Horizon with Adaptive Test-Time Graph Search in Offline Goal-Conditioned RL}
+
+\author{Mochamad Farhan Ali Irfani \and Hsiang Lee \and Jacky Hsu}
+
+\institute[shortinst]{Department of Computer Science, National Yang Ming Chiao Tung University}
+
+% ====================
+% Footer (optional)
+% ====================
+
+\footercontent{
+  \href{https://fani8j.github.io/TTGS/}{\textbf{fani8j.github.io/TTGS}} \hfill
+  \textbf{NYCU 535514 Reinforcement Learning} \hfill
+  \href{mailto:chichi.cs12@nycu.edu.tw}{\textbf{chichi.cs12@nycu.edu.tw}}}
+
+% ====================
+% Logo (optional)
+% ====================
+% TODO: drop NYCU_Logo_C.png into logos/ and uncomment the line below.
+% \logoleft{\includegraphics[height=7cm]{logos/NYCU_Logo_C.png}}
+
+% ====================
+% Body
+% ====================
+
+\begin{document}
+
+\begin{frame}[t]
+\begin{columns}[t]
+\separatorcolumn
+
+\begin{column}{\colwidth}
+
+% ----------------------------------
+% Abstract
+% ----------------------------------
+  \begin{block}{Abstract}
+    Offline goal-conditioned RL (GCRL) learns goal-reaching policies from a fixed dataset without
+    further interaction, but long-horizon goals remain hard because the agent must \emph{stitch}
+    together short trajectory fragments. \textbf{Test-Time Graph Search (TTGS)} is a training-free
+    wrapper that builds a graph over offline states and searches for intermediate subgoals at inference.
+    In our experiments the benefit of TTGS is strongly \textbf{task-dependent}: HumanoidMaze gains a lot
+    from search, while Cube does not. We propose \textbf{Adaptive TTGS}, a test-time controller that
+    decides \emph{when} and \emph{how much} graph search to use, reducing the effective horizon on
+    stitching-heavy problems while avoiding unnecessary graph cost on easy ones. Adaptive TTGS lifts
+    HumanoidMaze success from $0.02$ to $0.72$ and roughly halves graph-build time on that task, at
+    comparable path quality.
+  \end{block}
+
+% ----------------------------------
+% Research objectives
+% ----------------------------------
+  \begin{alertblock}{Research Objectives}
+    \begin{itemize}
+      \item \textbf{When does search help?} Characterize when test-time graph search improves vs.
+            degrades an offline GCRL policy.
+      \item \textbf{Adaptive activation.} Design a controller that activates / budgets graph search from a
+            cheap \emph{effective-horizon} proxy (state--goal distance, shortest-path length).
+      \item \textbf{Efficiency without loss.} Preserve long-horizon success while cutting graph-construction
+            overhead, with no retraining of the base policy.
+    \end{itemize}
+  \end{alertblock}
+
+% ----------------------------------
+% Method
+% ----------------------------------
+  \begin{block}{Method: Adaptive TTGS}
+    We keep a \textbf{frozen HIQL} backbone and wrap it with graph search. The original \texttt{full\_ttgs}
+    always searches; our controller first estimates the effective horizon and adds four adaptive modes:
+
+    \begin{itemize}
+      \item \texttt{reliable\_adaptive} --- falls back to direct HIQL when the graph path looks
+            unsafe / low-confidence.
+      \item \texttt{budgeted\_adaptive} --- estimates start--goal difficulty and picks a smaller or larger
+            graph budget instead of the full candidate graph.
+      \item \texttt{keypoint} --- selects graph nodes from chosen dataset observations rather than purely
+            random candidates.
+      \item \texttt{combined} --- composes budget selection with reliability checks.
+    \end{itemize}
+
+    \input{images/figure1}
+
+  \end{block}
+
+% ----------------------------------
+% Experimental setup
+% ----------------------------------
+  \begin{block}{Experimental Setup}
+    \begin{itemize}
+      \item \textbf{Benchmark:} OGBench. Two contrasting tasks --- \texttt{humanoidmaze-giant-stitch-v0}
+            (locomotion, stitching-heavy) and \texttt{cube-single-play-v0} (manipulation).
+      \item \textbf{Baselines:} frozen HIQL and standard Full TTGS. \textbf{Ours:} the Adaptive TTGS family.
+      \item \textbf{Metrics:} overall success rate (mean over $3$ seeds); test-time overhead ---
+            graph-build time, graph size, fallback rate, path length / cost.
+      \item \textbf{Compute constraint (memory):} \texttt{random\_size}$=2000$ is operational for the grid,
+            $5000$ is the max confirmed single run, $7500$ crashes the machine.
+    \end{itemize}
+  \end{block}
+
+\end{column}
+
+\separatorcolumn
+
+\begin{column}{\colwidth}
+
+% -------------------------------
+% Results: success
+% -------------------------------
+  \begin{block}{Results --- Success Rate}
+    Success is \textbf{task-specific}. On HumanoidMaze, TTGS rescues a near-zero HIQL baseline and the
+    budgeted adaptive variant improves it further; on Cube, TTGS does not beat HIQL under the tested
+    budgets.
+
+    \input{images/figure2}
+
+    \begin{table}[h]
+    \centering
+    \begin{tabular}{lccccl}
+    \toprule
+    \textbf{Env} & \textbf{HIQL} & \textbf{Full TTGS} & \textbf{Budg. Adaptive} & \textbf{Best $\Delta$} & \textbf{Conclusion} \\
+    \midrule
+    HumanoidMaze & 0.02 & 0.66 & 0.72 & \textcolor{green!55!black}{\textbf{+0.70}} & Strong gain \\
+    Cube         & 0.20 & 0.08 & 0.16 & \textcolor{red!70!black}{\textbf{$-$0.04}} & No gain \\
+    \bottomrule
+    \end{tabular}
+    \end{table}
+  \end{block}
+
+% -------------------------------
+% Results: efficiency
+% -------------------------------
+  \begin{block}{Results --- Test-Time Efficiency}
+
+    \input{tables/table1}
+
+    Budgeted / Combined select smaller graphs (Cube $1500$ vs $2000$; HumanoidMaze $\sim\!1100$--$1167$)
+    and roughly halve build time on HumanoidMaze ($\approx 7$s vs $\approx 14$s) at comparable path
+    length and cost.
+  \end{block}
+
+% -------------------------------
+% Conclusions
+% -------------------------------
+  \begin{block}{Conclusions}
+    \begin{itemize}
+      \item TTGS gains are \textbf{strongly task-specific}: large on HumanoidMaze ($+0.70$), absent on
+            Cube under the tested budgets.
+      \item \textbf{Budgeted adaptive} search cuts graph size and build time ($\sim\!2\times$ on
+            HumanoidMaze) with no loss in path quality.
+      \item Adaptive TTGS keeps the success gains where search helps while removing unnecessary search
+            cost --- all at test time, with \textbf{no retraining}.
+    \end{itemize}
+  \end{block}
+
+% -------------------------------
+% Background
+% -------------------------------
+  \begin{exampleblock}{What is Already Known}
+    \begin{itemize}
+      \item Offline GCRL struggles on long-horizon goals that require stitching unseen trajectory
+            fragments.
+      \item \textbf{HIQL} eases distant-goal decisions via hierarchical latent subgoals; \textbf{TTGS} adds
+            training-free graph search at inference time.
+      \item Reducing the \textbf{effective horizon} substantially improves RL scalability on hard tasks.
+    \end{itemize}
+  \end{exampleblock}
+
+% -------------------------------
+% Next steps
+% -------------------------------
+  \begin{exampleblock}{Next Steps}
+    \begin{itemize}
+      \item Confirm the HumanoidMaze result with more seeds; analyze why Cube does not benefit.
+      \item Disentangle adaptive \emph{success} tuning from adaptive \emph{efficiency} tuning.
+      \item Treat adaptive search as a cheap, drop-in test-time wrapper for any frozen GCRL backbone.
+    \end{itemize}
+  \end{exampleblock}
+
+% -------------------------------
+% References
+% -------------------------------
+  \begin{block}{References}
+    \nocite{*}
+    \footnotesize{\bibliographystyle{plain}\bibliography{poster}}
+  \end{block}
+
+\end{column}
+\separatorcolumn
+
+\end{columns}
+\end{frame}
+
+\end{document}

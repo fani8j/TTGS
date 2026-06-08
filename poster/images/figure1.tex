@@ -1,0 +1,23 @@
+% Methodology flow for Adaptive TTGS
+\begin{figure}
+\centering
+\begin{tikzpicture}[node distance=3.4cm]
+
+  \node (data)   [startstop] {Offline dataset $\mathcal{D}$ \\ (no extra environment interaction)};
+  \node (sample) [process, below of=data] {Subsample candidate states \\ $\rightarrow$ graph nodes};
+  \node (graph)  [process, below of=sample] {Build graph + Dijkstra shortest path \\ (soft penalty on long-distance edges)};
+  \node (proxy)  [process, below of=graph, fill=nycusky] {\textbf{Adaptive controller:} estimate \\ \emph{effective horizon} (state--goal distance / path length)};
+  \node (policy) [startstop, below of=proxy] {Frozen \textbf{HIQL} policy $\pi(a \mid s, g)$ \\ executes the next action};
+
+  \draw [arrow] (data)   -- (sample);
+  \draw [arrow] (sample) -- (graph);
+  \draw [arrow] (graph)  -- (proxy);
+  \draw [arrow] (proxy)  -- node[right, text width=9cm, align=left]
+        {\textbf{easy} $\rightarrow$ run HIQL directly \\ \textbf{hard} $\rightarrow$ pick subgoal from graph path} (policy);
+
+\end{tikzpicture}
+\caption{Adaptive TTGS pipeline. Graph search is a training-free wrapper around a frozen HIQL
+backbone; the controller activates it only when a query looks effectively long-horizon, reducing the
+effective horizon faced by the low-level policy while avoiding graph cost on easy goals.}
+\label{fig:method}
+\end{figure}

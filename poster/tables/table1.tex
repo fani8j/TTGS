@@ -1,0 +1,27 @@
+% Efficiency results from the random_size=2000 grid
+\begin{table}
+\centering
+\caption{Test-time efficiency from the \texttt{random\_size=2000} grid (5 variants $\times$ 2 envs
+$\times$ 3 seeds, 30/30 runs OK). Budgeted / Combined select smaller graphs and cut build time at
+comparable path quality. Fallback rate is $0.0$ across these rows.}
+\label{tab:efficiency}
+\begin{adjustbox}{max width=\colwidth}
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Env} & \textbf{Method} & \textbf{Run (s)} & \textbf{Build (s)} & \textbf{Nodes} & \textbf{Fallb.} & \textbf{Path Len.} & \textbf{Path Cost} \\
+\midrule
+Cube & Full TTGS & 0.51 & 13.69 & 2000 & 0.00 & 2.07 & 1.91 \\
+Cube & Reliable  & 0.63 & 15.57 & 2000 & 0.00 & 1.98 & 2.15 \\
+Cube & Budgeted  & 0.50 & \textbf{9.64}  & \textbf{1500} & 0.00 & 1.96 & 2.03 \\
+Cube & Keypoint  & 0.53 & 13.98 & 2000 & 0.00 & 1.98 & 2.14 \\
+Cube & Combined  & 0.51 & \textbf{9.61}  & \textbf{1500} & 0.00 & 1.98 & 2.02 \\
+\midrule
+HumanoidMaze & Full TTGS & 3.14 & 14.14 & 2000 & 0.00 & 1.56 & 0.60 \\
+HumanoidMaze & Reliable  & 3.07 & 14.09 & 2000 & 0.00 & 1.56 & 0.60 \\
+HumanoidMaze & Budgeted  & 3.02 & \textbf{7.18}  & \textbf{1167} & 0.00 & 1.56 & 0.63 \\
+HumanoidMaze & Keypoint  & 3.10 & 14.25 & 2000 & 0.00 & 1.51 & 0.55 \\
+HumanoidMaze & Combined  & 3.04 & \textbf{6.79}  & \textbf{1100} & 0.00 & 1.76 & 0.76 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
